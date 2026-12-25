@@ -1,0 +1,54 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      STORAGE: sqlite
+      SQLITE_PATH: /data/cooling.db
+      PREDICTION_MODEL: linear
+      ANOMALY_STRATEGY: threshold
+      MQTT_ENABLED: "true"
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_TOPIC: datacenter/room1/readings
+      TOKEN_SECRET: compose-secret
+    volumes:
+      - backend-data:/data
+    depends_on:
+      - mosquitto
+
+  edge:
+    build: ./edge
+    environment:
+      NODE_ID: edge-1
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_TOPIC: datacenter/room1/readings
+      INTERVAL_SECONDS: "10"
+      EDGE_DB: /data/edge_buffer.db
+    volumes:
+      - edge-data:/data
+    depends_on:
+      - mosquitto
+      - backend
+
+  dashboard:
+    build: ./dashboard
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  backend-data:
+  edge-data:
